@@ -406,7 +406,9 @@ def test_config_endpoint_exposes_relative_path(tmp_path):
     client = application.test_client()
     data = client.get("/api/config").get_json()["data"]
     assert data["relative_path"] == "config/tools_config.json"
-    assert data["path"].endswith("config/tools_config.json")
+    # ``path`` is the native absolute path (backslashes on Windows), so compare
+    # it in a platform-independent form instead of assuming POSIX separators.
+    assert data["path"].replace("\\", "/").endswith("config/tools_config.json")
 
 
 def test_automatic_refreshes_are_collapsed_but_manual_scans_are_logged(client):

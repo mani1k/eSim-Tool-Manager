@@ -730,7 +730,10 @@ def create_app(
         ]
         return api_ok(
             {
-                "path": display_path(absolute),
+                # The absolute path keeps the platform's native spelling
+                # (backslashes on Windows); only the relative form is
+                # normalised for cross-platform display and tests.
+                "path": absolute,
                 "relative_path": display_path(relative),
                 "raw": raw,
                 "config": document,
@@ -793,8 +796,11 @@ def create_app(
                 scope="api",
                 backup_created=False,
             )
+        # ``path`` stays native; ``backup`` is a display-oriented path that
+        # keeps forward slashes on every platform so clients can split it into
+        # a filename. Windows file APIs accept forward slashes, so callers can
+        # still stat the returned backup path.
         response_payload = dict(saved)
-        response_payload["path"] = display_path(saved.get("path", ""))
         if saved.get("backup"):
             response_payload["backup"] = display_path(saved["backup"])
         return api_ok({"saved": True, **response_payload})
