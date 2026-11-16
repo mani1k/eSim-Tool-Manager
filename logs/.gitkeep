@@ -1,0 +1,1 @@
+# Runtime log directory. Log rotation keeps up to 3 backups of manager.log.

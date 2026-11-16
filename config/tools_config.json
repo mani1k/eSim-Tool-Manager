@@ -1,0 +1,536 @@
+{
+  "schema_version": 1,
+  "settings": {
+    "operation_timeout_seconds": 900,
+    "version_probe_timeout_seconds": 10,
+    "max_concurrent_jobs": 3,
+    "log_buffer_size": 2000,
+    "allow_live_execution": false,
+    "privilege_policy": "manual"
+  },
+  "environment": {
+    "PATH_PREPEND": [],
+    "expected_env": {
+      "NGSPICE_INPUT_DIR": {
+        "required": false,
+        "description": "Optional directory used by eSim for ngspice netlists."
+      }
+    }
+  },
+  "tools": [
+    {
+      "id": "kicad",
+      "name": "KiCad",
+      "category": "eda",
+      "required": true,
+      "executables": [
+        "kicad-cli",
+        "kicad"
+      ],
+      "version_command": [
+        "{exe}",
+        "--version"
+      ],
+      "version_regex": "(\\d+\\.\\d+(?:\\.\\d+)*)",
+      "min_version": "7.0.0",
+      "recommended_version": "8.0.0",
+      "version_policy": "recommended",
+      "packages": {
+        "homebrew": {
+          "install": [
+            "brew",
+            "install",
+            "--cask",
+            "kicad"
+          ],
+          "update": [
+            "brew",
+            "upgrade",
+            "--cask",
+            "kicad"
+          ],
+          "privileged": false,
+          "note": "Installed as a cask; the CLI is provided by kicad-cli."
+        },
+        "apt": {
+          "install": [
+            "apt-get",
+            "install",
+            "-y",
+            "kicad"
+          ],
+          "update": [
+            "apt-get",
+            "install",
+            "-y",
+            "--only-upgrade",
+            "kicad"
+          ],
+          "privileged": true
+        },
+        "dnf": {
+          "install": [
+            "dnf",
+            "install",
+            "-y",
+            "kicad"
+          ],
+          "update": [
+            "dnf",
+            "upgrade",
+            "-y",
+            "kicad"
+          ],
+          "privileged": true
+        },
+        "winget": {
+          "install": [
+            "winget",
+            "install",
+            "-e",
+            "--id",
+            "KiCad.KiCad"
+          ],
+          "update": [
+            "winget",
+            "upgrade",
+            "-e",
+            "--id",
+            "KiCad.KiCad"
+          ],
+          "privileged": false
+        },
+        "chocolatey": {
+          "install": [
+            "choco",
+            "install",
+            "kicad",
+            "-y"
+          ],
+          "update": [
+            "choco",
+            "upgrade",
+            "kicad",
+            "-y"
+          ],
+          "privileged": true
+        }
+      },
+      "notes": "kicad-cli reports a different version from the GUI application on some builds."
+    },
+    {
+      "id": "ngspice",
+      "name": "Ngspice",
+      "category": "simulation",
+      "required": true,
+      "executables": [
+        "ngspice"
+      ],
+      "version_command": [
+        "{exe}",
+        "--version"
+      ],
+      "version_regex": "ngspice-(\\d+(?:\\.\\d+)*)",
+      "min_version": "36.0.0",
+      "recommended_version": "42.0.0",
+      "version_policy": "recommended",
+      "packages": {
+        "homebrew": {
+          "install": [
+            "brew",
+            "install",
+            "ngspice"
+          ],
+          "update": [
+            "brew",
+            "upgrade",
+            "ngspice"
+          ],
+          "privileged": false
+        },
+        "apt": {
+          "install": [
+            "apt-get",
+            "install",
+            "-y",
+            "ngspice"
+          ],
+          "update": [
+            "apt-get",
+            "install",
+            "-y",
+            "--only-upgrade",
+            "ngspice"
+          ],
+          "privileged": true
+        },
+        "dnf": {
+          "install": [
+            "dnf",
+            "install",
+            "-y",
+            "ngspice"
+          ],
+          "update": [
+            "dnf",
+            "upgrade",
+            "-y",
+            "ngspice"
+          ],
+          "privileged": true
+        },
+        "chocolatey": {
+          "install": [
+            "choco",
+            "install",
+            "ngspice",
+            "-y"
+          ],
+          "update": [
+            "choco",
+            "upgrade",
+            "ngspice",
+            "-y"
+          ],
+          "privileged": true
+        }
+      },
+      "notes": "Some platforms publish no package-manager entry for Ngspice; eSim's installer provides a bundled build there, so the card reports the manager as unavailable instead of inventing a command."
+    },
+    {
+      "id": "python3",
+      "name": "Python 3",
+      "category": "runtime",
+      "required": true,
+      "executables": [
+        "python3"
+      ],
+      "version_command": [
+        "{exe}",
+        "--version"
+      ],
+      "version_regex": "Python\\s+(\\d+(?:\\.\\d+)*)",
+      "min_version": "3.8.0",
+      "recommended_version": "3.11.0",
+      "version_policy": "recommended",
+      "packages": {
+        "homebrew": {
+          "install": [
+            "brew",
+            "install",
+            "python@3.12"
+          ],
+          "update": [
+            "brew",
+            "upgrade",
+            "python@3.12"
+          ],
+          "privileged": false
+        },
+        "apt": {
+          "install": [
+            "apt-get",
+            "install",
+            "-y",
+            "python3"
+          ],
+          "update": [
+            "apt-get",
+            "install",
+            "-y",
+            "--only-upgrade",
+            "python3"
+          ],
+          "privileged": true
+        },
+        "dnf": {
+          "install": [
+            "dnf",
+            "install",
+            "-y",
+            "python3"
+          ],
+          "update": [
+            "dnf",
+            "upgrade",
+            "-y",
+            "python3"
+          ],
+          "privileged": true
+        },
+        "winget": {
+          "install": [
+            "winget",
+            "install",
+            "-e",
+            "--id",
+            "Python.Python.3.12"
+          ],
+          "update": [
+            "winget",
+            "upgrade",
+            "-e",
+            "--id",
+            "Python.Python.3.12"
+          ],
+          "privileged": false
+        },
+        "chocolatey": {
+          "install": [
+            "choco",
+            "install",
+            "python312",
+            "-y"
+          ],
+          "update": [
+            "choco",
+            "upgrade",
+            "python312",
+            "-y"
+          ],
+          "privileged": true
+        }
+      },
+      "notes": "eSim needs Python 3.8+ for its scripts. Python 3.9 reached end of life on 2025-10-31; install a supported version alongside any system-managed interpreter rather than replacing it."
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "category": "vcs",
+      "required": false,
+      "executables": [
+        "git"
+      ],
+      "version_command": [
+        "{exe}",
+        "--version"
+      ],
+      "version_regex": "git version (\\d+(?:\\.\\d+)+)",
+      "min_version": "2.30.0",
+      "recommended_version": "2.40.0",
+      "version_policy": "recommended",
+      "packages": {
+        "homebrew": {
+          "install": [
+            "brew",
+            "install",
+            "git"
+          ],
+          "update": [
+            "brew",
+            "upgrade",
+            "git"
+          ],
+          "privileged": false
+        },
+        "apt": {
+          "install": [
+            "apt-get",
+            "install",
+            "-y",
+            "git"
+          ],
+          "update": [
+            "apt-get",
+            "install",
+            "-y",
+            "--only-upgrade",
+            "git"
+          ],
+          "privileged": true
+        },
+        "dnf": {
+          "install": [
+            "dnf",
+            "install",
+            "-y",
+            "git"
+          ],
+          "update": [
+            "dnf",
+            "upgrade",
+            "-y",
+            "git"
+          ],
+          "privileged": true
+        },
+        "winget": {
+          "install": [
+            "winget",
+            "install",
+            "-e",
+            "--id",
+            "Git.Git"
+          ],
+          "update": [
+            "winget",
+            "upgrade",
+            "-e",
+            "--id",
+            "Git.Git"
+          ],
+          "privileged": false
+        },
+        "chocolatey": {
+          "install": [
+            "choco",
+            "install",
+            "git",
+            "-y"
+          ],
+          "update": [
+            "choco",
+            "upgrade",
+            "git",
+            "-y"
+          ],
+          "privileged": true
+        }
+      },
+      "notes": "Optional for eSim itself: Git is only needed to clone or update eSim's source. eSim's runtime toolchain (KiCad, Ngspice, Python, GHDL, Verilator) does not invoke it, and packaged installers do not require it. Version strings can differ between a system-provided build and a package-manager build."
+    },
+    {
+      "id": "ghdl",
+      "name": "GHDL",
+      "category": "digital",
+      "required": false,
+      "executables": [
+        "ghdl"
+      ],
+      "version_command": [
+        "{exe}",
+        "--version"
+      ],
+      "version_regex": "GHDL\\s+(\\d+(?:\\.\\d+)*)",
+      "min_version": "3.0.0",
+      "recommended_version": "4.0.0",
+      "version_policy": "recommended",
+      "packages": {
+        "homebrew": {
+          "install": [
+            "brew",
+            "install",
+            "ghdl"
+          ],
+          "update": [
+            "brew",
+            "upgrade",
+            "ghdl"
+          ],
+          "privileged": false
+        },
+        "apt": {
+          "install": [
+            "apt-get",
+            "install",
+            "-y",
+            "ghdl"
+          ],
+          "update": [
+            "apt-get",
+            "install",
+            "-y",
+            "--only-upgrade",
+            "ghdl"
+          ],
+          "privileged": true
+        },
+        "dnf": {
+          "install": [
+            "dnf",
+            "install",
+            "-y",
+            "ghdl"
+          ],
+          "update": [
+            "dnf",
+            "upgrade",
+            "-y",
+            "ghdl"
+          ],
+          "privileged": true
+        },
+        "chocolatey": {
+          "install": [
+            "choco",
+            "install",
+            "ghdl",
+            "-y"
+          ],
+          "update": [
+            "choco",
+            "upgrade",
+            "ghdl",
+            "-y"
+          ],
+          "privileged": true
+        }
+      },
+      "notes": "Optional. GHDL is the VHDL simulator behind eSim's NGHDL mixed-signal flow: it analyses, elaborates and simulates the digital VHDL model, while Ngspice simulates the analogue circuit and co-simulates through GHDL's foreign-language interface. The plain KiCad-to-Ngspice analogue flow does not invoke it."
+    },
+    {
+      "id": "verilator",
+      "name": "Verilator",
+      "category": "digital",
+      "required": false,
+      "executables": [
+        "verilator"
+      ],
+      "version_command": [
+        "{exe}",
+        "--version"
+      ],
+      "version_regex": "Verilator\\s+(\\d+(?:\\.\\d+)*)",
+      "min_version": "5.0.0",
+      "recommended_version": "5.0.0",
+      "version_policy": "recommended",
+      "packages": {
+        "homebrew": {
+          "install": [
+            "brew",
+            "install",
+            "verilator"
+          ],
+          "update": [
+            "brew",
+            "upgrade",
+            "verilator"
+          ],
+          "privileged": false
+        },
+        "apt": {
+          "install": [
+            "apt-get",
+            "install",
+            "-y",
+            "verilator"
+          ],
+          "update": [
+            "apt-get",
+            "install",
+            "-y",
+            "--only-upgrade",
+            "verilator"
+          ],
+          "privileged": true
+        },
+        "dnf": {
+          "install": [
+            "dnf",
+            "install",
+            "-y",
+            "verilator"
+          ],
+          "update": [
+            "dnf",
+            "upgrade",
+            "-y",
+            "verilator"
+          ],
+          "privileged": true
+        }
+      },
+      "notes": "Optional. Verilator compiles and simulates Verilog/SystemVerilog digital models for eSim's NgVeri mixed-signal flow, which links them to Ngspice for the analogue side. The plain KiCad-to-Ngspice analogue flow does not invoke it."
+    }
+  ]
+}

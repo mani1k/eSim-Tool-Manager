@@ -1,0 +1,5 @@
+# Runtime (Python 3.9+)
+Flask>=3.0,<4.0
+
+# Test suite
+pytest>=8.0,<9.0

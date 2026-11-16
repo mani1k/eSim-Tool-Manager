@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install pytest
+
+      - name: Verify the shipped configuration validates
+        run: python app.py config validate
+
+      - name: Run unit tests
+        run: python -m pytest -q
+
+  integration:
+    name: Host integration (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+
+      # Read-only: detects the OS, package managers, versions and health score.
+      # It never installs, removes or upgrades a package.
+      - name: Detect the real OS and package managers
+        run: python app.py info
+
+      - name: Read-only scan and health doctor
+        run: |
+          python app.py scan
+          python app.py doctor
+
+      - name: Run integration tests
+        env:
+          ESIM_RUN_INTEGRATION: "1"
+        # pytest.ini adds `-m "not integration"`, so the marker must be selected
+        # explicitly here or every test would be deselected.
+        run: python -m pytest tests/integration -v -m integration
+
+  lint:
+    name: Syntax check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile all modules
+        run: python -m compileall -q app.py core

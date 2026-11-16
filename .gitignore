@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Runtime artefacts
+logs/*.log
+logs/*.log.*
+logs/*.out
+!logs/.gitkeep
+
+# Configuration backups (created automatically before every save)
+config/*.bak.*
+config/*.tmp
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Local tool state and secrets (never part of the submission)
+.freebuff/
+.freebuff/project-id
+.env
+.env.*
+!.env.example
+
+# Generic backup/temp artefacts
+*.bak.*
+*.tmp

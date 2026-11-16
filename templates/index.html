@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>eSim Tool Manager</title>
+  <meta name="color-scheme" content="dark">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">eS</div>
+        <div class="brand-copy">
+          <h1>eSim Tool Manager</h1>
+          <p>Dependency manager for the eSim toolchain <span class="sep">/</span> v{{ version }}</p>
+        </div>
+      </div>
+
+      <div class="system-strip" id="system-strip">
+        <span class="sys-line" id="sys-line">
+          <span id="sys-os">detecting&hellip;</span><span class="sys-sep">·</span><span id="sys-arch">&mdash;</span><span class="sys-sep">·</span><span id="sys-manager">&mdash;</span>
+        </span>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="mode-toggle" role="group" aria-label="Execution mode">
+          <button type="button" class="mode-btn is-active" id="mode-dry" data-mode="dry_run" aria-pressed="true">Dry-run</button>
+          <button type="button" class="mode-btn" id="mode-live" data-mode="live" aria-pressed="false">Live</button>
+        </div>
+        <span class="mode-note" id="mode-note" hidden></span>
+        <button type="button" class="ghost-btn" id="btn-refresh">Refresh</button>
+      </div>
+    </header>
+
+    <div class="live-banner" id="live-banner" hidden role="status">
+      <strong>LIVE MODE</strong>
+      <span>Commands run on this computer after you confirm them. Switch back to Dry-run to simulate safely.</span>
+    </div>
+
+    <section class="kpis" aria-label="Summary">
+      <article class="kpi">
+        <span class="kpi-label">Tracked tools</span>
+        <strong class="kpi-value" id="kpi-total">&mdash;</strong>
+        <span class="kpi-hint">from tools_config.json</span>
+      </article>
+      <article class="kpi kpi-good">
+        <span class="kpi-label">Up to date</span>
+        <strong class="kpi-value" id="kpi-healthy">&mdash;</strong>
+        <span class="kpi-hint">satisfies version policy</span>
+      </article>
+      <article class="kpi kpi-bad">
+        <span class="kpi-label">Missing</span>
+        <strong class="kpi-value" id="kpi-missing">&mdash;</strong>
+        <span class="kpi-hint">required tools not installed</span>
+      </article>
+      <article class="kpi kpi-warn">
+        <span class="kpi-label">Needs attention</span>
+        <strong class="kpi-value" id="kpi-outdated">&mdash;</strong>
+        <span class="kpi-hint">updates, incompatibilities, errors</span>
+      </article>
+      <article class="kpi kpi-score" id="kpi-health-card">
+        <span class="kpi-label">Environment health</span>
+        <strong class="kpi-value" id="kpi-health">&mdash;</strong>
+        <span class="kpi-hint" id="kpi-health-hint">doctor score / 100</span>
+      </article>
+    </section>
+
+    <div class="workspace">
+      <section class="panel tools-panel">
+        <header class="panel-head">
+          <div class="panel-title">
+            <h2>Toolchain</h2>
+            <p id="tools-sub">Checking installed dependencies&hellip;</p>
+          </div>
+          <div class="panel-actions">
+            <span class="mono muted" id="last-scan"></span>
+          </div>
+        </header>
+        <div class="tool-grid" id="tool-grid">
+          <div class="skeleton-card"></div>
+          <div class="skeleton-card"></div>
+          <div class="skeleton-card"></div>
+          <div class="skeleton-card"></div>
+          <div class="skeleton-card"></div>
+          <div class="skeleton-card"></div>
+        </div>
+      </section>
+
+      <aside class="side">
+        <section class="panel console-panel">
+          <header class="panel-head">
+            <div class="panel-title">
+              <h2>Live console</h2>
+              <p id="console-mode">dry-run &middot; simulated steps only</p>
+            </div>
+            <div class="panel-actions">
+              <button type="button" class="ghost-btn" id="btn-cancel-job" disabled>Cancel</button>
+              <button type="button" class="ghost-btn" id="btn-clear-console">Clear</button>
+            </div>
+          </header>
+          <div class="console" id="console" aria-live="polite" aria-label="Operation output">
+            <div class="console-line is-system"><span class="ts">--:--:--</span><span class="lv">SYSTEM</span><span class="msg">Waiting for the first scan&hellip;</span></div>
+          </div>
+          <footer class="console-foot">
+            <span class="mono" id="console-status">idle</span>
+            <span class="mono muted" id="console-job"></span>
+          </footer>
+        </section>
+
+        <section class="panel health-panel">
+          <header class="panel-head">
+            <div class="panel-title">
+              <h2>Health doctor</h2>
+              <p>read-only environment diagnostics</p>
+            </div>
+            <div class="panel-actions">
+              <span class="verdict-pill" id="health-verdict">&mdash;</span>
+              <span class="score-pill" id="health-score">&mdash;</span>
+              <button type="button" class="ghost-btn" id="btn-health">Run</button>
+            </div>
+          </header>
+          <p class="verdict-reason" id="health-verdict-reason">Run the doctor for an overall verdict.</p>
+          <details class="score-details" id="score-details">
+            <summary id="score-summary">Score breakdown</summary>
+            <div class="health-factors" id="health-factors"></div>
+          </details>
+          <div class="findings" id="health-list">
+            <p class="empty">Run the doctor to inspect PATH, permissions, architecture and package managers.</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <section class="panel config-panel">
+      <header class="panel-head">
+        <div class="panel-title">
+          <h2>Configuration</h2>
+          <p class="mono" id="config-path" title="">config/tools_config.json</p>
+        </div>
+        <div class="panel-actions">
+          <span class="dirty-flag" id="config-dirty" hidden>Unsaved changes</span>
+          <button type="button" class="ghost-btn" id="btn-config-reload">Reload</button>
+          <button type="button" class="ghost-btn" id="btn-config-format">Format</button>
+          <button type="button" class="ghost-btn" id="btn-config-validate">Validate</button>
+          <button type="button" class="primary-btn" id="btn-config-save" disabled>Save</button>
+        </div>
+      </header>
+      <div class="config-grid">
+        <textarea id="config-editor" spellcheck="false" aria-label="Tool configuration JSON"></textarea>
+        <div class="config-side">
+          <p class="config-status" id="config-status">Loading configuration&hellip;</p>
+          <ul class="config-errors" id="config-errors"></ul>
+          <div class="backups">
+            <h3>Backups</h3>
+            <ul id="config-backups"><li class="muted">none yet</li></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel logs-panel">
+      <header class="panel-head">
+        <div class="panel-title">
+          <h2>Audit log</h2>
+          <p class="mono">logs/manager.log &middot; UTC &middot; streamed live</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="ghost-btn" id="btn-log-pause">Pause</button>
+          <a class="ghost-btn" id="btn-log-download" href="/api/logs/download" download>Download logs</a>
+        </div>
+      </header>
+      <div class="log-filters">
+        <label>Severity
+          <select id="filter-level">
+            <option value="">All</option>
+            <option value="SYSTEM">System</option>
+            <option value="INFO">Info</option>
+            <option value="SUCCESS">Success</option>
+            <option value="SIMULATED">Simulated</option>
+            <option value="WARNING">Warning</option>
+            <option value="RECOMMENDATION">Recommendation</option>
+            <option value="ERROR">Error</option>
+          </select>
+        </label>
+        <label>Tool
+          <select id="filter-tool"><option value="">All</option></select>
+        </label>
+        <label>Date (UTC)
+          <input type="date" id="filter-date">
+        </label>
+        <button type="button" class="ghost-btn" id="btn-filter-apply">Apply</button>
+        <button type="button" class="ghost-btn" id="btn-filter-clear">Clear</button>
+      </div>
+      <div class="table-wrap">
+        <table class="log-table">
+          <thead>
+            <tr>
+              <th scope="col">Timestamp (UTC)</th>
+              <th scope="col">Level</th>
+              <th scope="col">Operation</th>
+              <th scope="col">Tool</th>
+              <th scope="col">Mode</th>
+              <th scope="col">Message</th>
+              <th scope="col">Exit</th>
+            </tr>
+          </thead>
+          <tbody id="log-body">
+            <tr><td colspan="7" class="empty">No records loaded yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>Commands run as argument lists with <code>shell=False</code>; administrator rights are never requested automatically.</span>
+      <span class="mono" id="footer-server">&mdash;</span>
+    </footer>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <div class="modal" id="confirm-modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <h2 id="confirm-title">Confirm live operation</h2>
+      <p class="modal-lead" id="confirm-lead"></p>
+      <pre class="modal-code" id="confirm-commands"></pre>
+      <p class="modal-warn" id="confirm-warn"></p>
+      <div class="modal-actions">
+        <button type="button" class="ghost-btn" id="confirm-cancel">Cancel</button>
+        <button type="button" class="danger-btn" id="confirm-ok">Execute now</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
