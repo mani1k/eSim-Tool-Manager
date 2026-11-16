@@ -185,6 +185,16 @@ def create_app(
     }
 
     # -- response helpers -------------------------------------------------- #
+    def display_path(value: Any) -> str:
+        """Forward-slash path for JSON clients on every platform.
+
+        Filesystem work keeps using the native ``pathlib`` paths; only the
+        externally exposed representation is normalised so a client sees the
+        same string on Windows, macOS and Linux.
+        """
+
+        return str(value).replace(os.sep, "/")
+
     def api_ok(data: Any = None, status: int = 200) -> Tuple[Response, int]:
         return jsonify({"ok": True, "data": data}), status
 
@@ -714,15 +724,19 @@ def create_app(
             relative = absolute
         if relative.startswith(".."):
             relative = absolute
+        backups = [
+            dict(backup, path=display_path(backup["path"]))
+            for backup in config_manager.list_backups()
+        ]
         return api_ok(
             {
-                "path": absolute,
-                "relative_path": relative.replace(os.sep, "/"),
+                "path": display_path(absolute),
+                "relative_path": display_path(relative),
                 "raw": raw,
                 "config": document,
                 "valid": not errors,
                 "errors": errors,
-                "backups": config_manager.list_backups(),
+                "backups": backups,
                 "allowed_managers": package_managers.manager_ids(),
                 "privilege_policies": [policy.value for policy in PrivilegePolicy],
             }
@@ -779,7 +793,11 @@ def create_app(
                 scope="api",
                 backup_created=False,
             )
-        return api_ok({"saved": True, **saved})
+        response_payload = dict(saved)
+        response_payload["path"] = display_path(saved.get("path", ""))
+        if saved.get("backup"):
+            response_payload["backup"] = display_path(saved["backup"])
+        return api_ok({"saved": True, **response_payload})
 
     # -- error handling ---------------------------------------------------- #
     @app.errorhandler(Exception)
