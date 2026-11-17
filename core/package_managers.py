@@ -366,16 +366,17 @@ def detect_all(family: str, distro_id: str = "", distro_like: str = "") -> List[
     return managers
 
 
+
 def preferred_manager(managers: Iterable[PackageManagerInfo], family: str, distro_id: str = "") -> Optional[str]:
     """Pick the first functional native manager, else any functional manager."""
 
     by_id = {manager.id: manager for manager in managers}
     for manager_id in native_order(family, distro_id):
         manager = by_id.get(manager_id)
-        if manager is not None and manager.available:
+        if manager is not None and manager.functional:
             return manager.id
     for manager in managers:
-        if manager.available:
+        if manager.functional:
             return manager.id
     return None
 

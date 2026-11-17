@@ -70,7 +70,7 @@ make a missing tool look installed.
   deliberately no "automatic" value.
 
 **Health Doctor with a transparent score**
-Ten read-only checks (tool presence, broken symlinks, PATH conflicts, multiple versions,
+Nine read-only check groups covering ten diagnostic categories (tool presence, broken symlinks, PATH conflicts, multiple versions,
 environment variables, package-manager health, permissions, architecture mismatch, library duplication,
 end-of-life advisory) grouped into one finding per problem, with cause, OS-relevant remediation and
 evidence. A normal macOS `/usr/bin` Command Line Tools shim is reported as informational and does not
