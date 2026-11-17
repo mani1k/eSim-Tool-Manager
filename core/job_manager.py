@@ -382,7 +382,7 @@ class JobManager:
             job = self.get(job_id)
             if job is None:
                 return None
-            if job.is_terminal:
+            if job.is_terminal and job.ended_at is not None:
                 return job
             if deadline is not None and time.time() > deadline:
                 return job
