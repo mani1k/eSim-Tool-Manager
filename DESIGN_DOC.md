@@ -128,7 +128,7 @@ orchestrator; `job_manager` knows concurrency but nothing about tools; adapters 
 | `dependency_checker.py` | Candidate discovery, realpath, broken links, probes, multi-install annotation, status + policy | `check_tool`, `check_all`, `scan_candidates`, `installs_for`, `summarize` | Installing, raising on missing tools |
 | `executor.py` | The only subprocess call site: argv, `shell=False`, timeout, closed stdin, non-interactive env, dry-run short-circuit | `probe_argv`, `run_plan`, `build_env`, `is_available` | Policy |
 | `error_diagnostician.py` | Ordered rule table → category, cause, numbered remediation | `diagnose`, `diagnose_result` | Retrying |
-| `health_doctor.py` | Nine read-only checks, grouped findings, verdict + weighted score | `diagnose`, `finding_for_tool` | Editing PATH or packages |
+| `health_doctor.py` | Ten read-only checks, grouped findings, verdict + weighted score | `diagnose`, `finding_for_tool` | Editing PATH or packages |
 | `config_manager.py` | Strict validation (adapters included), lookup, backup, atomic save | `ConfigManager`, `validate_config` | Business logic |
 | `security.py` | Pure request-guard rules and CSRF token lifecycle | `evaluate_request`, `issue_csrf_token`, `host_is_allowed` | Flask specifics |
 | `logger.py` | JSONL audit log, rotation, ring buffer, SSE fan-out, download | `log/info/warning/error`, `get_events`, `subscribe`, `download_text` | Blocking consumers |
@@ -213,7 +213,7 @@ Adding a manager means one `ManagerSpec` entry plus configuration keys — no ch
 
 | Platform | Manager | Identifier strategy | Verification status |
 | --- | --- | --- | --- |
-| macOS arm64 (M4) | Homebrew | per-formula, `--cask` where required | **Verified on the development host** (detection, plan, dry-run, verification logic); live install not executed |
+| macOS arm64 (M4) | Homebrew | per-formula, `--cask` where required | Detection, planning and dry-run verified on the development host; live GHDL installation attempted but blocked because the Homebrew cask is disabled by its Gatekeeper check; no successful installation completed |
 | macOS x86_64 | Homebrew | same formulae, `/usr/local` prefix | Implemented; x86_64 prefix branch unexercised |
 | Ubuntu/Debian, WSL | APT | per-package, `apt-get install -y` | Implemented and unit-tested; host detection exercised only in CI |
 | Fedora/RHEL | DNF | per-package, `dnf install -y` | Implemented and unit-tested; not exercised on a real Fedora host |
@@ -364,7 +364,7 @@ eSim 2.6 release notes. Comparison logic is unchanged; a floor is a configuratio
 ```mermaid
 flowchart TB
     start["diagnose(config, reports)"] --> checks
-    subgraph checks["nine read-only checks"]
+    subgraph checks["ten read-only checks"]
         h1["H1 required / optional missing · incompatible · detection error"]
         h2["H2 broken symlink"]
         h3["H3 PATH conflict / duplicate installation"]
@@ -505,10 +505,10 @@ detection against `shutil.which`, validation of the shipped configuration, a rea
 Run with `ESIM_RUN_INTEGRATION=1 pytest tests/integration -m integration`.
 
 **CI.** `.github/workflows/ci.yml` runs the unit suite on Ubuntu, Windows and macOS with Python 3.9 and
-3.12 (six jobs), then `app.py info/scan/doctor` and the integration suite with `-m integration` on each OS,
-plus a compile job. The workflow has **not been executed**: the project is not a Git repository yet, so
-GitHub has never seen it. CI proves the code imports and detects the host there; it does **not** prove a
-real install succeeded.
+3.12 (six jobs), host integration checks on all three operating systems (three jobs), and a compile/syntax
+check (one job). The latest GitHub Actions run completed successfully with **10/10 jobs passing**. CI
+verifies the tested code paths across the configured environments; it does **not** prove that a real
+package installation succeeded on every operating system.
 
 ## 16. Concurrency and job model
 
@@ -585,8 +585,7 @@ and a save cannot bypass backend security checks.
 
 ## 20. Limitations
 
-1. **No live installation was executed on the verification host** — dry-run was chosen deliberately; the
-   live path is covered by mocked tests.
+1. **No successful live installation was completed on the verification host.** A live GHDL installation was attempted through Homebrew but was blocked because the GHDL cask is disabled by its Gatekeeper check. The downloaded official binary also failed macOS Gatekeeper assessment and was not executed. The live execution path is covered by mocked tests.
 2. Ubuntu/Fedora/Windows command paths are implemented and unit-tested; CI detects the OS and managers
    there, but no real install was performed on those systems.
 3. Cancellation is cooperative between steps.
