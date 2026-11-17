@@ -483,9 +483,6 @@ a real package installation succeeded on every operating system.
 Then open **Actions → CI** on GitHub to inspect the six unit jobs, three host integration jobs and one
 syntax-check job. Use **Run workflow** (`workflow_dispatch`) to rerun the workflow without a push.
 
----
-
-## 13. Supported OS and package managers
 
 ---
 
