@@ -70,7 +70,7 @@ make a missing tool look installed.
   deliberately no "automatic" value.
 
 **Health Doctor with a transparent score**
-Nine read-only checks (tool presence, broken symlinks, PATH conflicts and duplicate installations,
+Ten read-only checks (tool presence, broken symlinks, PATH conflicts, multiple versions,
 environment variables, package-manager health, permissions, architecture mismatch, library duplication,
 end-of-life advisory) grouped into one finding per problem, with cause, OS-relevant remediation and
 evidence. A normal macOS `/usr/bin` Command Line Tools shim is reported as informational and does not
@@ -123,7 +123,7 @@ Missing optional tools are counted separately and never turn the verdict amber o
 
 | Layer | Choice | Why |
 | --- | --- | --- |
-| Language | Python **3.9+** | No 3.10+ syntax; CI runs 3.9 and 3.12. The verification host only has system 3.9.6, so 3.11/3.12 is CI-only, not locally executed |
+| Language | Python **3.9+** | No 3.10+ syntax; CI runs 3.9 and 3.12. The verification host only has system 3.9.6; Python 3.12 was verified through CI, not locally executed |
 | Web | Flask 3.x | Small, dependency-light, right for a loopback tool |
 | Frontend | HTML5, CSS3, vanilla JavaScript | No build step, no CDN, works offline, readable |
 | Execution | `subprocess` with argv lists, `shell=False` | One audited execution point |
@@ -309,22 +309,16 @@ Detail : Simulated only — this is not an installation.
    - `failed` / `timeout` — with a diagnosis and numbered remediation.
 4. Verify the audit log row (UTC timestamp, mode, command, exit code, outcome).
 
-**Manual verification run (the one real installation).** To prove the live path end to end without touching
-a required toolchain, install one optional package on a machine you control:
+**Live installation verification status.** A successful real package installation has not yet been
+demonstrated on the development host. A GHDL installation was attempted through Homebrew but was blocked
+because the GHDL cask is disabled by its macOS Gatekeeper check. An official GHDL binary was also downloaded
+and checksum-verified, but macOS Gatekeeper rejected it; the binary was not executed.
 
-```bash
-# 1. opt in (creates a timestamped config backup on save)
-#    Configuration editor: set "allow_live_execution": true and save
-# 2. preview first, then confirm the modal shows the exact argv
-.venv/bin/python app.py install ghdl --live --yes
-# 3. the job succeeds only if a fresh scan then detects ghdl and a parseable version
-.venv/bin/python app.py scan --json | grep -A2 '"ghdl"'
-ghdl --version
-# 4. verify the audit row (job id, mode=live, exit code) and revert the setting to false
-```
+The live execution workflow is covered by mocked subprocess tests. Do not bypass Gatekeeper or disable
+macOS security protections to perform this verification.
 
-`brew list ghdl` (or `dpkg -l ghdl`) confirms what the package manager installed. Nothing in the manager
-requests administrator rights; if the manager reports `NEEDS_ELEVATION`, run the printed command yourself.
+Nothing in the manager requests administrator rights; if the manager reports `NEEDS_ELEVATION`, run the
+printed command yourself.
 
 **Live execution is opt-in.** The shipped configuration sets `allow_live_execution: false`, so the Live
 button is disabled with an explanation until you change that setting in the Configuration editor and save.
@@ -477,28 +471,21 @@ ESIM_RUN_INTEGRATION=1 .venv/bin/python -m pytest tests/integration -m integrati
 config validation). They are opt-in and never install anything.
 
 **Observed results (macOS 26.7.1 / M4, 2026-11-16):** `pytest -q` → `254 passed, 5 deselected`;
-`ESIM_RUN_INTEGRATION=1 pytest tests/integration -m integration` → `5 passed`. Python 3.9.6 is the only
-interpreter installed on the verification host, so the 3.12 CI job is configured but was not executed
-here.
+`ESIM_RUN_INTEGRATION=1 pytest tests/integration -m integration` → `5 passed`.
+Python 3.9.6 is the only interpreter installed on the verification host; Python 3.12 was not run locally.
 
-CI (`.github/workflows/ci.yml`) runs the unit suite on **Ubuntu, Windows and macOS** with Python 3.9 and
-3.12 (six unit jobs), runs `app.py info/scan/doctor` on each OS, runs the read-only integration tests with
-`-m integration`, and compiles all modules on Ubuntu. Running the suite on an OS proves the code imports
-and behaves there; it does **not** prove a real package installation succeeded — that remains the manual
-check listed in §15.
+**CI.** `.github/workflows/ci.yml` runs the unit suite on Ubuntu, Windows and macOS with Python 3.9 and
+3.12 (six unit jobs), host integration checks on all three operating systems (three jobs), and a
+compile/syntax check (one job). The latest GitHub Actions run completed successfully with **10/10 jobs
+passing**. CI verifies the tested code paths across the configured environments; it does not prove that
+a real package installation succeeded on every operating system.
 
-**CI has not been executed yet** (this folder is not a Git repository, so GitHub has never run the
-workflow). To trigger and inspect it once you are ready:
+Then open **Actions → CI** on GitHub to inspect the six unit jobs, three host integration jobs and one
+syntax-check job. Use **Run workflow** (`workflow_dispatch`) to rerun the workflow without a push.
 
-```bash
-git init && git add -A && git commit -m "eSim Tool Manager: FOSSEE Task 5"
-git remote add origin <your-repository-url> && git push -u origin main
-```
+---
 
-Then open **Actions → CI** on GitHub: the `Unit tests (os, Python x)` matrix should show six green jobs,
-`Host integration (os)` three green jobs, and `Syntax check` one. Use **Run workflow** (`workflow_dispatch`)
-to re-run without a push. A matrix failure names the OS/Python pair; the integration job failing on a
-runner usually means the read-only host tests hit an OS-specific path assumption.
+## 13. Supported OS and package managers
 
 ---
 
@@ -572,8 +559,10 @@ manager never invents a command.
 
 ## 15. Known limitations
 
-- **No live installation was executed on this host.** The demonstration stayed in dry-run by choice; the
-  live path is covered by tests with mocked subprocesses. One real `brew install` remains the manual check.
+- **No successful live installation was completed on the verification host.** A live GHDL installation
+  was attempted through Homebrew but was blocked because the GHDL cask is disabled by its Gatekeeper
+  check. The downloaded official binary also failed macOS Gatekeeper assessment and was not executed.
+  The live execution path is covered by mocked tests.
 - Ubuntu/Fedora/Windows command paths are implemented and unit-tested, and CI detects the OS and package
   managers there, but a real install was not performed on those systems.
 - Live verification proves the tool is *detectable* after the operation; it does not diff the whole
@@ -588,8 +577,8 @@ manager never invents a command.
 - The Python 3.9 end-of-life advisory is informational: the manager never upgrades or replaces the
   Apple-managed system interpreter.
 - Live execution is disabled until `allow_live_execution` is set to `true`; that is intentional.
-- Python 3.11/3.12 compatibility is asserted by CI configuration and by avoiding 3.10+ syntax, but was
-  **not executed locally** because only Python 3.9.6 is installed on the verification host.
+- Python 3.12 compatibility was exercised by CI, but not locally because only Python 3.9.6 is installed
+  on the verification host. Python 3.11 is not part of the CI matrix.
 
 ---
 
@@ -630,7 +619,7 @@ attention; *Check* and *Diagnose* are secondary. A plan is built server-side fro
 manager, the exact argv is shown, and dry-run mode simulates every step (`SIMULATED`, job id, “no system
 state was changed”). A simulated run never alters the installation badge.
 
-**3. Diagnostic verdict.** The Health Doctor combines nine read-only checks into a verdict — *Healthy*,
+**3. Diagnostic verdict.** The Health Doctor combines ten read-only checks into a verdict — *Healthy*,
 *Setup needed*, *Attention required* or *Critical* — plus one counts line (`2 required dependencies missing
 · 2 optional dependencies missing`) and the weighted 0–100 score in a collapsible breakdown. Findings show
 Cause and Fix separately; optional tools explain their role (GHDL → VHDL, Verilator →
@@ -643,10 +632,11 @@ first copies the previous file to `tools_config.json.bak.<UTC>`, then replaces i
 document is skipped without a backup, and a first save has no previous file to preserve. The backup list
 refreshes after each save and shows filenames with sizes.
 
-**5. Live execution (opt-in, verified platforms only).** With `allow_live_execution` enabled and the amber
+**5. Live execution (opt-in, platform-dependent).** With `allow_live_execution` enabled and the amber
 LIVE banner visible, a live operation requires explicit confirmation of the exact argv. Privileged package
-managers return `NEEDS_ELEVATION` with a copy-pasteable command instead of escalating. This is the only
-path that changes the machine, and it has not been executed on the development host (see §15).
+managers return `NEEDS_ELEVATION` with a copy-pasteable command instead of escalating. A GHDL live
+installation was attempted on the development host but blocked by macOS Gatekeeper; no successful
+installation was completed (see §15).
 
 **6. Verification and audit.** After a live run the manager performs a fresh scan; the badge changes only
 when the new version is actually detected. Every step is recorded in `logs/manager.log` with a UTC
@@ -670,11 +660,13 @@ downloadable as a text file.
 - [x] Audit log persists, filters and downloads
 - [x] Local API protected by Host, Origin, CSRF and content-type checks
 - [x] `pytest`: unit suite passing, plus the opt-in read-only integration tests on this host
-- [x] CI configured for Ubuntu, Windows and macOS
+- [x] CI configured for Ubuntu, Windows and macOS; latest GitHub Actions run: 10/10 jobs passed
 - [x] README and DESIGN_DOC describe the shipped implementation
 
-> **Live installation has not been performed on the development host.** The live execution workflow has
-> been tested using mocked subprocesses. Real package installation remains an outstanding integration test.
+> **No successful live installation was completed on the development host.** The GHDL Homebrew
+> attempt was blocked because its cask is disabled by the macOS Gatekeeper check. The downloaded official
+> binary was also rejected by Gatekeeper and was not executed. The live execution workflow is covered by
+> mocked subprocess tests.
 
 ---
 
@@ -685,11 +677,11 @@ downloadable as a text file.
 | Detect OS, architecture and package managers | **Fulfilled**, verified on macOS; CI detects Ubuntu/Windows |
 | Detect tools, versions and required/optional split | **Fulfilled**, verified on host |
 | Generate platform-specific install/update commands | **Fulfilled**, unit-tested for Homebrew/APT/DNF/winget/Chocolatey |
-| Dry-run must not touch the system | **Fulfilled**, asserted by tests and verified live |
+| Dry-run must not touch the system | **Fulfilled**, asserted by tests and verified on the host |
 | Live execution authorization | **Fulfilled**; disabled by default, confirmation + backend gate |
 | Health Doctor scoring and findings | **Fulfilled**, 67/100 `Setup needed` reproduced from the formula |
 | Audit logging, filters, UTC, downloads | **Fulfilled**, verified on host |
-| Real installation on the development host | **Not performed** — awaiting approval (procedure in §9) |
+| Real installation on the development host | **Not successfully completed** — GHDL attempt blocked by macOS Gatekeeper |
 | Real installation on Windows/Linux | **Unverified** — implemented and mocked-test only |
 
 ## 19. Repository, contribution & submission
@@ -708,8 +700,8 @@ git commit -m "eSim Tool Manager: FOSSEE Task 5 submission"
 
 Contribution rules for this project: keep `subprocess` usage inside `core/executor.py`, add new package
 managers as `ManagerSpec` entries plus configuration, and extend `tests/` with mocked subprocesses rather
-than real installs. No remote repository or licence file is bundled here; the code identifies its
-authorship and the independent-implementation caveat above.
+than real installs. This is an independent implementation; the repository does not claim endorsement by
+FOSSEE or IIT Bombay.
 
 ## 20. License / attribution
 
