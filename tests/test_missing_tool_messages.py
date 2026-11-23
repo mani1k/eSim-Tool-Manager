@@ -47,6 +47,18 @@ def _never_probe(argv, timeout=10, env_extra=None):  # pragma: no cover - must n
     raise AssertionError("a missing tool must not be version-probed")
 
 
+@pytest.fixture(autouse=True)
+def _isolated_candidate_scan(monkeypatch):
+    """Never consult the host's real PATH or well-known install directories.
+
+    Without this, a machine that happens to have KiCad or GHDL installed would
+    turn these missing-tool tests into host-dependent failures.  monkeypatch
+    restores the original method automatically after each test.
+    """
+
+    monkeypatch.setattr(DependencyChecker, "scan_candidates", lambda self, tool_cfg: [])
+
+
 def checker_for(system):
     return DependencyChecker(
         system=system,

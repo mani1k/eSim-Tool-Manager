@@ -292,6 +292,12 @@ package, or partial install).
 display command (with `sudo` only where the adapter defines it) and returns `NEEDS_ELEVATION`; nothing
 runs. `"forbid"` blocks the plan with `PRIVILEGE_FORBIDDEN`. The manager never constructs or runs `sudo`.
 
+**Already-elevated processes.** `core/privileges.py` performs a read-only, fail-closed check: effective
+uid 0 on Unix, `IsUserAnAdmin()` on Windows, and `False` on any error. When the process is already
+elevated, an approved privileged plan is executed as-is (`needs_elevation = False`, no display command)
+while `"forbid"` still blocks it and live execution still requires the configuration flag plus explicit
+confirmation. Elevation is detected, never requested or granted by the manager.
+
 ## 10. Dry-run workflow
 
 ```mermaid
@@ -481,7 +487,7 @@ beyond loopback would require real identity and authorisation.
 
 ## 15. Testing strategy
 
-**Unit suite (default): 254 tests.** Subprocess is always mocked; no test installs, removes or upgrades a
+**Unit suite (default): 395 tests.** Subprocess is always mocked; no test installs, removes or upgrades a
 package, binds a port, or writes outside `tmp_path`.
 
 * Version parsing/comparison table, including `4.200` vs `4.100`, `4.200` vs `5.0`,
@@ -506,9 +512,9 @@ Run with `ESIM_RUN_INTEGRATION=1 pytest tests/integration -m integration`.
 
 **CI.** `.github/workflows/ci.yml` runs the unit suite on Ubuntu, Windows and macOS with Python 3.9 and
 3.12 (six jobs), host integration checks on all three operating systems (three jobs), and a compile/syntax
-check (one job). The latest GitHub Actions run completed successfully with **10/10 jobs passing**. CI
-verifies the tested code paths across the configured environments; it does **not** prove that a real
-package installation succeeded on every operating system.
+check (one job). These are ten configured jobs; the pass/fail result belongs to the Actions run and is
+not asserted here. CI verifies the tested code paths across the configured environments; it does **not**
+prove that a real package installation succeeded on every operating system.
 
 ## 16. Concurrency and job model
 
@@ -615,7 +621,7 @@ and a save cannot bypass backend security checks.
 | Package manager | Homebrew 7.0.12 at `/opt/homebrew/bin/brew`, functional |
 | Python | 3.9.6 (`/usr/bin/python3`) inside `.venv` |
 | Flask / pytest | 3.1.3 / 8.4.2 |
-| Unit tests | **254 passed**, 5 deselected |
+| Unit tests | **395 passed**, 5 deselected |
 | Integration tests | **5 passed** (read-only host) |
 | Observed scan | Python 3.9.6 `UPDATE_AVAILABLE` under the `recommended` policy (3.11) with the 2025-10-31 EOL advisory; Git 2.50.1 `HEALTHY` (optional, source management); KiCad, Ngspice `NOT_INSTALLED`; GHDL, Verilator, Git-optional `OPTIONAL_MISSING`/present |
 | Observed health | **67/100 · verdict `setup_needed`** — availability 11.7/35 (1 of 3 required installed), versions 15/25 (0.6 credit for one installed required tool), integrity 20/20, access 10/10, config 10/10; findings: H1 missing KiCad/Ngspice (`CRITICAL`), H10 Python 3.9 EOL (`WARNING`), H1 optional GHDL/Verilator (`INFO`), H4 Git CLT shim (`INFO`, no penalty) |

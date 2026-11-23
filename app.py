@@ -436,7 +436,7 @@ def create_app(
 
         settings_view = config_manager.get_settings(document)
         if mode is ExecutionMode.LIVE:
-            if not bool(settings_view.get("allow_live_execution", True)):
+            if not bool(settings_view.get("allow_live_execution", False)):
                 return api_error(
                     "LIVE_DISABLED",
                     "Live execution is disabled in config/tools_config.json "
@@ -1007,7 +1007,7 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
         if mode is ExecutionMode.LIVE and not args.yes:
             print("Live execution requires --yes. Run without --live for a dry-run first.", file=sys.stderr)
             return 2
-        if mode is ExecutionMode.LIVE and not services["settings"].get("allow_live_execution", True):
+        if mode is ExecutionMode.LIVE and not services["settings"].get("allow_live_execution", False):
             print("Live execution is disabled in the configuration (settings.allow_live_execution).", file=sys.stderr)
             return 2
 

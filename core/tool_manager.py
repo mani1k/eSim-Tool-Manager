@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from core import executor, os_detector, package_managers
+from core import executor, os_detector, package_managers, privileges
 from core.config_manager import ConfigManager
 from core.dependency_checker import DependencyChecker
 from core.error_diagnostician import diagnose_result
@@ -49,13 +49,28 @@ class ToolManager:
         checker: Optional[DependencyChecker] = None,
         logger: Optional[ManagerLogger] = None,
         system_provider: Optional[Any] = None,
+        elevation_check: Optional[Any] = None,
     ) -> None:
         self.config = config or ConfigManager()
         self.checker = checker or DependencyChecker()
         self.logger = logger or get_logger()
         self._system_provider = system_provider or os_detector.detect_system
+        self._elevation_check = elevation_check or privileges.is_elevated
 
     # -- system ------------------------------------------------------------ #
+    def is_already_elevated(self) -> bool:
+        """Best-effort, fail-closed check of the *current* process only.
+
+        This never requests or grants privileges; it only lets an approved
+        privileged command run as-is when the operator already started the
+        manager with administrator rights.
+        """
+
+        try:
+            return bool(self._elevation_check())
+        except Exception:  # pragma: no cover - defensive
+            return False
+
     def system(self, refresh: bool = False) -> SystemInfo:
         if refresh:
             os_detector.reset_cache()
@@ -198,7 +213,18 @@ class ToolManager:
             )
             return plan
 
-        if privileged:
+        if privileged and self.is_already_elevated():
+            # The process already holds administrator rights, so the approved
+            # command can run as-is.  Live execution still requires the usual
+            # configuration flag and explicit confirmation.
+            plan.needs_elevation = False
+            plan.elevation_commands = []
+            plan.warnings.append(
+                "%s requires administrator privileges; this manager is already running elevated, "
+                "so the approved command runs as-is. Privileges are never requested or raised by "
+                "the manager itself." % plan.manager_display
+            )
+        elif privileged:
             plan.needs_elevation = True
             plan.elevation_commands = [adapter.elevation_display(argv)]
             plan.warnings.append(

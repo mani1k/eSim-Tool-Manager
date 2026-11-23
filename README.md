@@ -15,7 +15,7 @@ success it has not proved.
 > This is an independent implementation. It is not published, endorsed or maintained by FOSSEE or IIT
 > Bombay; those names identify the task context only.
 
-![tests](https://img.shields.io/badge/tests-254%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-395%20passing-brightgreen)
 ![python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![flask](https://img.shields.io/badge/Flask-3.x-teal)
 
@@ -123,7 +123,7 @@ Missing optional tools are counted separately and never turn the verdict amber o
 
 | Layer | Choice | Why |
 | --- | --- | --- |
-| Language | Python **3.9+** | No 3.10+ syntax; CI runs 3.9 and 3.12. The verification host only has system 3.9.6; Python 3.12 was verified through CI, not locally executed |
+| Language | Python **3.9+** | No 3.10+ syntax; the workflow is configured for 3.9 and 3.12. The verification host only has system 3.9.6, so only 3.9.6 was actually executed here |
 | Web | Flask 3.x | Small, dependency-light, right for a loopback tool |
 | Frontend | HTML5, CSS3, vanilla JavaScript | No build step, no CDN, works offline, readable |
 | Execution | `subprocess` with argv lists, `shell=False` | One audited execution point |
@@ -317,13 +317,17 @@ and checksum-verified, but macOS Gatekeeper rejected it; the binary was not exec
 The live execution workflow is covered by mocked subprocess tests. Do not bypass Gatekeeper or disable
 macOS security protections to perform this verification.
 
-Nothing in the manager requests administrator rights; if the manager reports `NEEDS_ELEVATION`, run the
-printed command yourself.
+Nothing in the manager requests administrator rights; if it reports `NEEDS_ELEVATION`, run the printed
+command yourself. If the manager is **already** running elevated (root on Unix, an Administrator token on
+Windows), the approved command runs as-is: the process only *reads* its current privilege level
+(`os.geteuid()` / `IsUserAnAdmin`) and never asks for, hints at or obtains more.
 
 **Live execution is opt-in.** The shipped configuration sets `allow_live_execution: false`, so the Live
 button is disabled with an explanation until you change that setting in the Configuration editor and save.
 Once enabled, a live request also needs `confirm: true` (UI modal, API body, or CLI `--live --yes`).
-There is no path in which the manager asks for or obtains administrator privileges itself.
+There is no path in which the manager asks for or obtains administrator privileges itself: it never
+invokes `sudo`, `pkexec`, a UAC prompt or any other elevation mechanism, and an elevated process is only
+detected, never created.
 
 ---
 
@@ -448,7 +452,7 @@ curl -s -b /tmp/c.txt -X POST http://127.0.0.1:5050/api/tools/install/ngspice \
 ## 12. Testing
 
 ```bash
-.venv/bin/python -m pytest -q                                   # 254 passed, 5 deselected
+.venv/bin/python -m pytest -q                                   # 395 passed, 5 deselected
 ESIM_RUN_INTEGRATION=1 .venv/bin/python -m pytest tests/integration -m integration   # 5 passed
 ```
 
@@ -456,6 +460,8 @@ ESIM_RUN_INTEGRATION=1 .venv/bin/python -m pytest tests/integration -m integrati
 | --- | --- |
 | `test_os_detector.py` | arch normalisation, OS facts, manager discovery, native ordering, capabilities, os-release, Rosetta |
 | `test_package_managers.py` | adapter registry, allow-lists, privilege rules, elevation display, detection, functional state |
+| `test_privileges.py` | Unix root and Windows Administrator detection, fail-closed probes |
+| `test_command_policy.py` | destructive verbs, option overrides, URLs/paths, shells and executable substitution |
 | `test_dependency_checker.py` | all seven statuses, optional tools, policy, overrides, multi-install, summary |
 | `test_version_manager.py` | parsing, numeric comparison (`4.200` vs `5.0`), policies, classification, explanation |
 | `test_tool_manager.py` | plan generation per manager, privilege policy, blocked plans, dry-run isolation, live verification, timeout/diagnosis, job conflicts |
@@ -470,15 +476,23 @@ ESIM_RUN_INTEGRATION=1 .venv/bin/python -m pytest tests/integration -m integrati
 `tests/integration/` contains read-only host tests (real detection, real scan, real health score, real
 config validation). They are opt-in and never install anything.
 
-**Observed results (macOS 26.7.1 / M4, 2026-11-16):** `pytest -q` → `254 passed, 5 deselected`;
+**Observed results (macOS 26.7.1 / M4, 2026-11-16):** `pytest -q` → `368 passed, 5 deselected`;
 `ESIM_RUN_INTEGRATION=1 pytest tests/integration -m integration` → `5 passed`.
 Python 3.9.6 is the only interpreter installed on the verification host; Python 3.12 was not run locally.
+That run is kept as a historical record; the suite has since grown (see below).
+
+**Latest verification (macOS 26.7.1 / M4, 2026-11-23):** `pytest -q` → `395 passed, 5 deselected`;
+`ESIM_RUN_INTEGRATION=1 pytest tests/integration -q -m integration` → `5 passed`;
+`python -m compileall -q core app.py tests` and `git diff --check` both clean. The 27 additional cases
+cover package-identifier requirements for `install`, accepted install commands, and identifier-free
+`upgrade`.
 
 **CI.** `.github/workflows/ci.yml` runs the unit suite on Ubuntu, Windows and macOS with Python 3.9 and
 3.12 (six unit jobs), host integration checks on all three operating systems (three jobs), and a
-compile/syntax check (one job). The latest GitHub Actions run completed successfully with **10/10 jobs
-passing**. CI verifies the tested code paths across the configured environments; it does not prove that
-a real package installation succeeded on every operating system.
+compile/syntax check (one job). That is ten configured jobs; their current status must be read from the
+Actions tab — this document does not report a passing run as evidence. CI verifies the tested code paths
+across the configured environments; it does not prove that a real package installation succeeded on every
+operating system.
 
 Then open **Actions → CI** on GitHub to inspect the six unit jobs, three host integration jobs and one
 syntax-check job. Use **Run workflow** (`workflow_dispatch`) to rerun the workflow without a push.
@@ -657,7 +671,7 @@ downloadable as a text file.
 - [x] Audit log persists, filters and downloads
 - [x] Local API protected by Host, Origin, CSRF and content-type checks
 - [x] `pytest`: unit suite passing, plus the opt-in read-only integration tests on this host
-- [x] CI configured for Ubuntu, Windows and macOS; latest GitHub Actions run: 10/10 jobs passed
+- [x] CI configured for Ubuntu, Windows and macOS (ten jobs); pass/fail belongs to the Actions run, not this checklist
 - [x] README and DESIGN_DOC describe the shipped implementation
 
 > **No successful live installation was completed on the development host.** The GHDL Homebrew

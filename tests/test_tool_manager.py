@@ -60,7 +60,7 @@ def missing_report(tool_id="demo"):
     )
 
 
-def manager_for(system, tmp_path, reports=None):
+def manager_for(system, tmp_path, reports=None, elevated=False):
     logger = ManagerLogger(log_dir=tmp_path / "logs", buffer_size=100)
     checker = StubChecker(system, reports)
     manager = ToolManager(
@@ -68,6 +68,7 @@ def manager_for(system, tmp_path, reports=None):
         checker=checker,
         logger=logger,
         system_provider=lambda refresh=False: system,
+        elevation_check=lambda: elevated,
     )
     # Avoid touching the on-disk configuration when a plan is built.
     manager.config = SimpleNamespace(
@@ -117,21 +118,82 @@ def test_privileged_manager_requires_manual_elevation(linux_system, tmp_path):
 
 
 def test_execute_elevation_does_not_run_anything(linux_system, tmp_path, monkeypatch):
-    manager, _, _ = manager_for(linux_system, tmp_path)
+    manager, _, _ = manager_for(linux_system, tmp_path, elevated=False)
 
     def forbidden(*args, **kwargs):  # pragma: no cover
         raise AssertionError("no process may run when elevation is required")
 
     monkeypatch.setattr(executor.subprocess, "run", forbidden)
+    events = []
+    plan = manager.build_plan(make_tool(), "install", settings=make_config()["settings"])
+    result = manager.execute(
+        plan,
+        ExecutionMode.LIVE,
+        tool_cfg=make_tool(),
+        on_event=lambda **event: events.append(event),
+    )
+
+    assert result["outcome"] is JobState.NEEDS_ELEVATION
+    assert any("apt-get install -y demo" in event.get("message", "") for event in events)
+    assert any(event.get("event") == "elevation_required" for event in events)
+
+
+def test_elevated_process_runs_privileged_plan_without_requesting_elevation(linux_system, tmp_path):
+    manager, _, _ = manager_for(linux_system, tmp_path, elevated=True)
+    plan = manager.build_plan(make_tool(), "install", settings=make_config()["settings"])
+
+    assert plan.blocked is False
+    assert plan.requires_admin is True
+    assert plan.needs_elevation is False
+    assert plan.elevation_commands == []
+    assert any("already running elevated" in warning for warning in plan.warnings)
+
+
+def test_elevated_process_still_executes_only_the_approved_command(linux_system, tmp_path, monkeypatch):
+    manager, _, _ = manager_for(linux_system, tmp_path, elevated=True)
+    captured = {}
+
+    def fake_run_plan(commands, mode, on_event=None, cancel_event=None):
+        captured["argv"] = [command.argv for command in commands]
+        return []
+
+    monkeypatch.setattr(executor, "run_plan", fake_run_plan)
     plan = manager.build_plan(make_tool(), "install", settings=make_config()["settings"])
     result = manager.execute(plan, ExecutionMode.LIVE, tool_cfg=make_tool())
 
-    assert result["outcome"] is JobState.NEEDS_ELEVATION
-    assert any("sudo apt-get install" in event["message"] for event in _events(result)) or True
+    assert result["outcome"] is JobState.SUCCEEDED
+    assert captured["argv"] == [["apt-get", "install", "-y", "demo"]]
 
 
-def _events(result):
-    return result.get("events", [])
+def test_elevated_detection_never_invokes_an_elevation_helper(linux_system, tmp_path, monkeypatch):
+    from core import privileges
+
+    def forbidden(*args, **kwargs):  # pragma: no cover - only on failure
+        raise AssertionError("the manager must never spawn sudo, pkexec or a UAC prompt")
+
+    for name in ("run", "call", "check_call", "check_output", "Popen"):
+        monkeypatch.setattr(executor.subprocess, name, forbidden, raising=False)
+    monkeypatch.setattr(privileges, "is_elevated", lambda platform="": True)
+
+    manager, _, _ = manager_for(linux_system, tmp_path)
+    # Use the real detection path instead of the injected stub.
+    manager._elevation_check = privileges.is_elevated
+    plan = manager.build_plan(make_tool(), "install", settings=make_config()["settings"])
+
+    assert plan.blocked is False
+    assert plan.requires_admin is True
+    assert plan.needs_elevation is False
+    assert plan.elevation_commands == []
+
+
+def test_privilege_forbid_policy_blocks_even_when_already_elevated(linux_system, tmp_path):
+    manager, _, _ = manager_for(linux_system, tmp_path, elevated=True)
+    settings = make_config()["settings"]
+    settings["privilege_policy"] = "forbid"
+    plan = manager.build_plan(make_tool(), "install", settings=settings)
+
+    assert plan.blocked is True
+    assert plan.block_code == "PRIVILEGE_FORBIDDEN"
 
 
 def test_missing_package_for_manager_is_blocked(fake_system, tmp_path):

@@ -19,6 +19,7 @@ adapter never invents a command for it.
 
 from __future__ import annotations
 
+import re
 import shutil
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
@@ -30,7 +31,135 @@ from core.version_manager import extract_version, parse_version
 # --------------------------------------------------------------------------- #
 # Command safety rules (shared with configuration validation)
 # --------------------------------------------------------------------------- #
-SHELL_METACHARS: Tuple[str, ...] = (";", "|", "&", "`", ">", "<", "$(", "${", "\n", "\r")
+SHELL_METACHARS: Tuple[str, ...] = (
+    ";",
+    "|",
+    "&",
+    "`",
+    ">",
+    "<",
+    "$(",
+    "${",
+    "$",
+    "\\",
+    "\x00",
+    "\n",
+    "\r",
+)
+
+# A package token is a plain identifier: ``python@3.12``, ``KiCad.KiCad``,
+# ``python3-pip`` or ``gcc-14``.  It must start with an alphanumeric character
+# and may then use letters, digits, ``.``, ``_``, ``+``, ``@`` and ``-``.
+# URLs, absolute/relative paths and option-like values never match.
+PACKAGE_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+@-]*$")
+
+# Only these operations may be configured.  Anything else (remove, purge,
+# autoremove, uninstall, tap, ...) is refused, so a configuration edit cannot
+# turn an approved install/upgrade into a destructive action.
+PACKAGE_VERBS: Dict[str, Tuple[str, ...]] = {
+    "homebrew": ("install", "upgrade"),
+    "apt": ("install", "upgrade"),
+    "dnf": ("install", "upgrade"),
+    "winget": ("install", "upgrade"),
+    "chocolatey": ("install", "upgrade"),
+}
+
+# Destructive operations that must not be smuggled through as a package name
+# or as the value of a flag.
+DESTRUCTIVE_VERBS: frozenset = frozenset(
+    {
+        "remove",
+        "purge",
+        "autoremove",
+        "autoclean",
+        "uninstall",
+        "erase",
+        "clean",
+        "dist-upgrade",
+        "reinstall",
+    }
+)
+
+
+@dataclass(frozen=True)
+class FlagRule:
+    """How one allow-listed flag may appear on a command line.
+
+    ``takes_value`` flags must be followed by exactly one non-option token.
+    The value is then checked against ``choices`` when that set is non-empty
+    (winget ``--scope``), otherwise it must be a plain package identifier
+    (winget ``--id``).  A missing value, or another flag in value position, is
+    an error: a required value can never be silently dropped or borrowed from
+    an unrelated option.
+
+    ``identifies_package`` marks a flag whose value *is* the package the
+    operation targets (winget ``--id``).  Such a value satisfies the
+    "an install must name a package" requirement, while ordinary flag values
+    (``--scope user``) never do.
+    """
+
+    takes_value: bool = False
+    choices: frozenset = frozenset()
+    identifies_package: bool = False
+
+    def value_problem(self, value: str) -> Optional[str]:
+        """Return why ``value`` is unacceptable, or ``None`` when it is fine."""
+
+        if not self.takes_value:
+            return None
+        if self.choices:
+            if value in self.choices:
+                return None
+            return "must be one of: %s" % ", ".join(sorted(self.choices))
+        if value.lower() in DESTRUCTIVE_VERBS:
+            return "must not be a destructive operation"
+        if not PACKAGE_TOKEN_RE.match(value):
+            return "must be a plain package identifier; URLs, filesystem paths and options are not supported"
+        return None
+
+
+# Exact flags each manager may receive.  A flag that is absent here is refused,
+# which blocks apt's -o/--option overrides, -c/--config-file injection and any
+# unknown option that could change what the command does.
+PACKAGE_FLAGS: Dict[str, Dict[str, FlagRule]] = {
+    "homebrew": {
+        "--cask": FlagRule(),
+        "--formula": FlagRule(),
+        "--quiet": FlagRule(),
+    },
+    "apt": {
+        "-y": FlagRule(),
+        "--yes": FlagRule(),
+        "--only-upgrade": FlagRule(),
+        "-q": FlagRule(),
+        "-qq": FlagRule(),
+        "--no-install-recommends": FlagRule(),
+    },
+    "dnf": {
+        "-y": FlagRule(),
+        "--assumeyes": FlagRule(),
+        "-q": FlagRule(),
+        "--quiet": FlagRule(),
+        "--refresh": FlagRule(),
+        "--best": FlagRule(),
+    },
+    "winget": {
+        "-e": FlagRule(),
+        "--exact": FlagRule(),
+        "--silent": FlagRule(),
+        "--accept-package-agreements": FlagRule(),
+        "--accept-source-agreements": FlagRule(),
+        "--disable-interactivity": FlagRule(),
+        "--id": FlagRule(takes_value=True, identifies_package=True),
+        "--scope": FlagRule(takes_value=True, choices=frozenset({"user", "machine"})),
+    },
+    "chocolatey": {
+        "-y": FlagRule(),
+        "--yes": FlagRule(),
+        "--no-progress": FlagRule(),
+        "--limit-output": FlagRule(),
+    },
+}
 
 FORBIDDEN_EXECUTABLES: Set[str] = {
     "sudo",
@@ -317,6 +446,126 @@ class PackageManagerAdapter:
                     "path": path + "[0]",
                     "message": "executable %r is not allowed for %s; expected one of %s"
                     % (first, self.display_name, ", ".join(sorted(self.allowed_executables))),
+                }
+            )
+            return errors
+
+        # -- operation and arguments ------------------------------------- #
+        allowed_verbs = PACKAGE_VERBS.get(self.id, ())
+        verb = argv[1].strip() if len(argv) > 1 and isinstance(argv[1], str) else ""
+        if verb not in allowed_verbs:
+            errors.append(
+                {
+                    "path": "%s[1]" % path,
+                    "message": "unsupported %s operation %r; only %s are allowed"
+                    % (self.display_name, verb, ", ".join(allowed_verbs)),
+                }
+            )
+            return errors
+
+        allowed_flags = PACKAGE_FLAGS.get(self.id, {})
+        # An install must name what to install.  Only positional package tokens
+        # and the value of a package-identifying flag (winget ``--id``) count;
+        # flags and ordinary flag values (``--scope user``) never do.
+        named_packages = 0
+        index = 2
+        while index < len(argv):
+            part = argv[index]
+            if not isinstance(part, str):
+                index += 1
+                continue  # already reported above
+            token = part.strip()
+            if not token or any(marker in token for marker in SHELL_METACHARS):
+                index += 1
+                continue  # already reported above
+            token_path = "%s[%d]" % (path, index)
+
+            if token.startswith("-"):
+                rule = allowed_flags.get(token)
+                if rule is None:
+                    errors.append(
+                        {
+                            "path": token_path,
+                            "message": "flag %r is not allowed for %s; permitted flags: %s"
+                            % (token, self.display_name, ", ".join(sorted(allowed_flags)) or "none"),
+                        }
+                    )
+                    index += 1
+                    continue
+                if not rule.takes_value:
+                    index += 1
+                    continue
+                # A value-taking flag must be followed by its value.  An option
+                # in value position would mean the required value was omitted.
+                if index + 1 >= len(argv):
+                    errors.append(
+                        {"path": token_path, "message": "flag %r requires a value" % token}
+                    )
+                    index += 1
+                    continue
+                value_raw = argv[index + 1]
+                if not isinstance(value_raw, str):
+                    index += 2
+                    continue  # already reported above
+                value = value_raw.strip()
+                value_path = "%s[%d]" % (path, index + 1)
+                if not value:
+                    errors.append(
+                        {"path": value_path, "message": "flag %r requires a value" % token}
+                    )
+                elif any(marker in value for marker in SHELL_METACHARS):
+                    pass  # already reported by the per-token loop
+                elif value.startswith("-"):
+                    errors.append(
+                        {
+                            "path": value_path,
+                            "message": "flag %r requires a value, not another flag (%r)"
+                            % (token, value),
+                        }
+                    )
+                else:
+                    problem = rule.value_problem(value)
+                    if problem:
+                        errors.append(
+                            {
+                                "path": value_path,
+                                "message": "value %r for flag %r %s" % (value, token, problem),
+                            }
+                        )
+                    elif rule.identifies_package:
+                        named_packages += 1
+                index += 2
+                continue
+
+            if token.lower() in DESTRUCTIVE_VERBS:
+                errors.append(
+                    {
+                        "path": token_path,
+                        "message": "%r is a destructive operation and cannot be used as an argument" % token,
+                    }
+                )
+                index += 1
+                continue
+            if not PACKAGE_TOKEN_RE.match(token):
+                errors.append(
+                    {
+                        "path": token_path,
+                        "message": "%r must be a plain package identifier; package URLs and "
+                        "filesystem paths are not supported" % token,
+                    }
+                )
+            else:
+                named_packages += 1
+            index += 1
+
+        # ``upgrade`` may legitimately target every installed package, so the
+        # requirement applies to ``install`` only.
+        if verb == "install" and named_packages == 0:
+            errors.append(
+                {
+                    "path": path,
+                    "message": "%s install requires at least one package identifier"
+                    % self.display_name,
                 }
             )
         return errors
